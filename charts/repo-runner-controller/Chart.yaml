@@ -1,6 +1,8 @@
 apiVersion: v2
 name: repo-runner-controller
-description: One self-hosted GitHub Actions runner per repository that has a blueprint.yaml.
+description: >-
+  One self-hosted GitHub Actions runner per repository that has a
+  blueprint.yaml.
 type: application
-version: 0.0.0
-appVersion: 0.0.0
+version: 0.1.0
+appVersion: 0.1.0
