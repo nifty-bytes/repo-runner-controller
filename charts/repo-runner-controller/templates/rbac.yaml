@@ -1,0 +1,62 @@
+# Manage RunnerDeployments in the runner namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "rrc.fullname" . }}
+  namespace: {{ .Values.runners.namespace }}
+  labels:
+    {{- include "rrc.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["actions.summerwind.dev"]
+    resources: ["runnerdeployments"]
+    verbs: ["get", "list", "create", "patch", "update", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "rrc.fullname" . }}
+  namespace: {{ .Values.runners.namespace }}
+  labels:
+    {{- include "rrc.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "rrc.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "rrc.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+{{- with .Values.githubToken.fromSecret }}
+{{- if .name }}
+---
+# Read the GitHub token from one named Secret, nothing else in that namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "rrc.fullname" $ }}-github-token
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "rrc.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ .name | quote }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "rrc.fullname" $ }}-github-token
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "rrc.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "rrc.fullname" $ }}-github-token
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "rrc.fullname" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

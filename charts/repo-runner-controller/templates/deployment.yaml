@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rrc.fullname" . }}
+  labels:
+    {{- include "rrc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "rrc.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "rrc.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "rrc.fullname" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: LISTEN_ADDR
+              value: ":{{ .Values.port }}"
+            - name: LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: OWNER
+              value: {{ required "owner is required" .Values.owner | quote }}
+            - name: FILE
+              value: {{ .Values.file | quote }}
+            - name: INTERVAL
+              value: {{ .Values.interval | quote }}
+            - name: RUNNER_NAMESPACE
+              value: {{ .Values.runners.namespace | quote }}
+            - name: REPLICAS
+              value: {{ .Values.runners.replicas | quote }}
+            - name: RUNNER_TEMPLATE
+              value: {{ .Values.runners.template | toJson | quote }}
+            {{- with .Values.githubToken.fromSecret }}
+            {{- if .name }}
+            - name: GITHUB_TOKEN_SECRET
+              value: {{ printf "%s/%s/%s" (required "githubToken.fromSecret.namespace is required" .namespace) .name (required "githubToken.fromSecret.key is required" .key) | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.githubToken.existingSecret }}
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.githubToken.key }}
+            {{- end }}
+            - name: OTEL_ENABLED
+              value: {{ .Values.otel.enabled | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ .Values.otel.serviceName | quote }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.otel.endpoint | quote }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.port }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          # Ready after the first successful reconcile.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

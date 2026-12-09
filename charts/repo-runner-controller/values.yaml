@@ -1,0 +1,73 @@
+image:
+  repository: ghcr.io/nifty-bytes/repo-runner-controller
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# One replica: two would race on the same RunnerDeployments.
+replicaCount: 1
+
+port: 8080
+logLevel: info
+
+# GitHub account whose repositories are scanned.
+owner: nifty-bytes
+# A repository gets a runner while this file exists at its root on the default
+# branch. Archived repositories and forks are skipped.
+file: blueprint.yaml
+interval: 5m
+
+runners:
+  # Namespace watched by actions-runner-controller (summerwind). RunnerDeployments
+  # are created here as <repo>-runner.
+  namespace: actions-runner
+  replicas: 1
+  # RunnerDeployment spec.template.spec; `repository` is set per repository.
+  # Workflows select these runners with runs-on: [self-hosted, github-runner].
+  template:
+    labels:
+      - github-runner
+    dockerEnabled: false
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+# GitHub token for listing repositories and checking for the file (GET requests
+# only). Without one only public repositories are seen, within GitHub's 60
+# requests/hour unauthenticated limit. A classic token with the repo scope or a
+# fine-grained one with "All repositories" and "Contents: read" works.
+githubToken:
+  # A Secret in another namespace, read through the API (re-read every minute),
+  # e.g. ARC's: {namespace: actions-runner, name: github-actions-runner-token,
+  # key: github_token}. The chart grants `get` on that one Secret only.
+  fromSecret:
+    namespace: ""
+    name: ""
+    key: ""
+  # Or a Secret in the release namespace, passed as an env var.
+  existingSecret: ""
+  key: token
+
+# OpenTelemetry traces and metrics over OTLP/HTTP (e.g. SigNoz).
+otel:
+  enabled: false
+  endpoint: http://signoz-otel-collector.signoz.svc.cluster.local:4318
+  serviceName: repo-runner-controller
+
+extraEnv: []
+
+resources:
+  requests:
+    cpu: 5m
+    memory: 16Mi
+  limits:
+    memory: 64Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

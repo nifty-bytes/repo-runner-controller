@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "packages": {
+    ".": {
+      "release-type": "go",
+      "package-name": "repo-runner-controller",
+      "bump-minor-pre-major": true,
+      "extra-files": [
+        {
+          "type": "yaml",
+          "path": "charts/repo-runner-controller/Chart.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "yaml",
+          "path": "charts/repo-runner-controller/Chart.yaml",
+          "jsonpath": "$.appVersion"
+        }
+      ],
+      "initial-version": "0.1.0"
+    }
+  }
+}
