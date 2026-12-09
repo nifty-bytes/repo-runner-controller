@@ -1,0 +1,94 @@
+# repo-runner-controller
+
+Gives every repository of a GitHub account that has a `blueprint.yaml` at its
+root its own self-hosted GitHub Actions runner, and removes the runner when the
+file goes away.
+
+Why: on a personal GitHub account, self-hosted runners can only be registered
+per repository. Each app repository needs an in-cluster runner for its deploy
+job (it calls in-cluster services such as app-versions-controller), so without
+this every new repository needs a hand-written `RunnerDeployment`.
+
+## How it works
+
+Every `interval` (5m) the controller:
+
+1. Lists the owner's repositories (one paginated call).
+2. Skips archived repositories and forks, and checks the rest for `file`
+   (`blueprint.yaml`) on the default branch. A check is cached until the
+   repository's `pushed_at` changes, so a pass costs one listing call plus one
+   call per repository pushed since the last pass.
+3. Applies a `RunnerDeployment` (actions-runner-controller, summerwind API) named
+   `<repo>-runner` in `runners.namespace`, from `runners.template`, with
+   `repository: <owner>/<repo>`.
+4. Deletes the `RunnerDeployment`s it created (labels
+   `app.kubernetes.io/managed-by=repo-runner-controller`,
+   `app.kubernetes.io/component=repo-runner`) whose repository no longer
+   qualifies. A pass where listing or any check failed deletes nothing.
+
+Workflows select the runners with `runs-on: [self-hosted, github-runner]`.
+
+The controller never registers runners: actions-runner-controller (ARC) does,
+with its own token.
+
+## Permissions
+
+- Kubernetes: a Role in `runners.namespace` for `runnerdeployments` only. With
+  `githubToken.fromSecret`, a second Role grants `get` on that one Secret.
+- GitHub: GET requests only. Without a token only public repositories are seen,
+  within the 60 requests/hour unauthenticated limit. Use a classic token with
+  the `repo` scope (for example ARC's, through `githubToken.fromSecret`) or a
+  fine-grained token with "All repositories" and "Contents: read". With
+  `fromSecret` the token is re-read every minute, so rotation needs no restart.
+
+## Configuration
+
+All settings are environment variables; the chart's `values.yaml` maps to them.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `OWNER` | – (required) | GitHub account to scan |
+| `FILE` | `blueprint.yaml` | Opt-in file at the repository root |
+| `INTERVAL` | `5m` | Time between passes (at least `1m`) |
+| `RUNNER_NAMESPACE` | `actions-runner` | Where RunnerDeployments are created |
+| `REPLICAS`, `RUNNER_TEMPLATE` | `1`, – | Runners per repository and `spec.template.spec` (JSON) |
+| `GITHUB_TOKEN`, `GITHUB_TOKEN_SECRET` | – | Token, or `namespace/name/key` of a Secret holding it |
+| `GITHUB_API_URL` | `https://api.github.com` | GitHub API |
+| `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT` | `false`, – | Telemetry |
+| `LISTEN_ADDR`, `LOG_LEVEL` | `:8080`, `info` | Probes and logging |
+
+## Telemetry
+
+With `OTEL_ENABLED=true`, traces and metrics go over OTLP/HTTP (for SigNoz: the
+collector on port 4318). Logs are JSON on stdout with `trace_id` and `span_id`.
+
+- Spans: `runners.reconcile` per pass, with client spans for GitHub and Kubernetes.
+- Metrics: `rrc.reconciles` (counter, result), `rrc.reconcile.duration`
+  (histogram, s), `rrc.runners` (gauge), `rrc.reconcile.last_success` (gauge),
+  `http.client.request.duration` (histogram, peer.service).
+
+Probes: `/healthz`, `/readyz` (ok after the first successful pass), `/version`.
+
+## Develop
+
+```sh
+make test   # go test -race ./...
+make lint   # gofmt, go vet, helm lint
+```
+
+Needs a cluster to run (it uses the pod's service account).
+
+## Release
+
+release-please on merge to `master`: it opens a release PR, and merging that tags
+`vX.Y.Z` and publishes `ghcr.io/nifty-bytes/repo-runner-controller:X.Y.Z` and the
+chart `oci://ghcr.io/nifty-bytes/charts/repo-runner-controller`. PR titles must
+be conventional commits (squash merges).
+
+Repository setting needed once: Settings → Actions → General → "Allow GitHub
+Actions to create and approve pull requests". After the first release, set both
+ghcr packages to **public**.
+
+## License
+
+GPL-3.0; see [LICENSE](LICENSE).

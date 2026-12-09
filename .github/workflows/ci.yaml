@@ -1,0 +1,40 @@
+name: ci
+
+# Runs on pull requests, and is called by the release workflow on master and on
+# tags so that nothing is released before these checks pass.
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - uses: azure/setup-helm@v5
+      - run: helm lint charts/repo-runner-controller
+
+  # With squash merges the PR title becomes the commit on master, which
+  # release-please reads, so it must be a conventional commit.
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check conventional commit title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert|style)(\([a-z0-9._/-]+\))?!?: .+'
+          if [[ ! "$TITLE" =~ $re ]]; then
+            echo "::error::PR title must be a conventional commit, e.g. 'feat: add history endpoint' or 'fix(s3): retry on 503'. Got: $TITLE"
+            exit 1
+          fi
