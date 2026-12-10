@@ -64,8 +64,12 @@ collector on port 4318). Logs are JSON on stdout with `trace_id` and `span_id`.
 
 - Spans: `runners.reconcile` per pass, with client spans for GitHub and Kubernetes.
 - Metrics: `rrc.reconciles` (counter, result), `rrc.reconcile.duration`
-  (histogram, s), `rrc.runners` (gauge), `rrc.reconcile.last_success` (gauge),
-  `http.client.request.duration` (histogram, peer.service).
+  (histogram, s), `rrc.runners` (gauge), `rrc.runner` (gauge, 1 per repository,
+  attribute repository), `rrc.runners.removed` (counter),
+  `rrc.reconcile.last_success` (gauge), `rrc.github.rate_limit.remaining`
+  (gauge), `http.client.request.duration` (histogram, peer.service).
+- The SigNoz dashboard "Platform controllers" in main-cluster
+  (`infrastructure/observability/signoz/dashboards`) charts these.
 
 Probes: `/healthz`, `/readyz` (ok after the first successful pass), `/version`.
 

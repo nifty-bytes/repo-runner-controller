@@ -7,9 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nifty-bytes/repo-runner-controller/internal/metrics"
 )
 
 // Repo is the part of a GitHub repository the reconciler needs.
@@ -142,6 +145,9 @@ func (g *GitHub) do(ctx context.Context, u string) (*http.Response, error) {
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
+	}
+	if n, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Remaining"), 10, 64); err == nil {
+		metrics.Get().GitHubRateLimit(n)
 	}
 	return resp, nil
 }
