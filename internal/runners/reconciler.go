@@ -98,7 +98,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) (res Result, err error) {
 		span.SetAttributes(attribute.Int("runners.count", len(res.Repositories)),
 			attribute.Int("runners.deleted", len(res.Deleted)))
 		span.End()
-		metrics.Get().RunnerReconcile(ctx, time.Since(start).Seconds(), len(res.Repositories), err)
+		metrics.Get().RunnerReconcile(ctx, time.Since(start).Seconds(), res.Repositories, len(res.Deleted), err)
 	}()
 
 	repos, err := r.GitHub.ListRepos(ctx, r.Owner)
