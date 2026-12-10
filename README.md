@@ -60,7 +60,9 @@ All settings are environment variables; the chart's `values.yaml` maps to them.
 ## Telemetry
 
 With `OTEL_ENABLED=true`, traces and metrics go over OTLP/HTTP (for SigNoz: the
-collector on port 4318). Logs are JSON on stdout with `trace_id` and `span_id`.
+collector on port 4318). Logs are JSON on stdout with `trace_id` and `span_id`. Counters
+and histograms are sent as deltas (SigNoz otherwise drops the first increment of
+each new series); `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` overrides it.
 
 - Spans: `runners.reconcile` per pass, with client spans for GitHub and Kubernetes.
 - Metrics: `rrc.reconciles` (counter, result), `rrc.reconcile.duration`

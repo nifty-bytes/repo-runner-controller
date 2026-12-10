@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -17,10 +18,26 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
+
+// deltaTemporality sends counters and histograms as deltas (up-down counters and
+// gauges stay cumulative), the OTel "delta" preference. SigNoz computes increases of
+// cumulative counters from consecutive points, so the first point of a new series is
+// lost: an app's first deploy after a restart never showed up. Deltas count every
+// increment. OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE overrides this.
+func deltaTemporality(k sdkmetric.InstrumentKind) metricdata.Temporality {
+	switch k {
+	case sdkmetric.InstrumentKindCounter, sdkmetric.InstrumentKindHistogram,
+		sdkmetric.InstrumentKindObservableCounter:
+		return metricdata.DeltaTemporality
+	default:
+		return metricdata.CumulativeTemporality
+	}
+}
 
 // Name is the instrumentation scope used for all spans and instruments.
 const Name = "github.com/nifty-bytes/repo-runner-controller"
@@ -54,7 +71,11 @@ func Setup(ctx context.Context, enabled bool, serviceName, version string) (func
 	)
 	otel.SetTracerProvider(tp)
 
-	metricExp, err := otlpmetrichttp.New(ctx)
+	var metricOpts []otlpmetrichttp.Option
+	if os.Getenv("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE") == "" {
+		metricOpts = append(metricOpts, otlpmetrichttp.WithTemporalitySelector(deltaTemporality))
+	}
+	metricExp, err := otlpmetrichttp.New(ctx, metricOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("otlp metric exporter: %w", err)
 	}
