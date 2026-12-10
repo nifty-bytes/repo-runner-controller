@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/nifty-bytes/repo-runner-controller/compare/repo-runner-controller-v0.2.0...repo-runner-controller-v0.2.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* send counters and histograms with delta temporality ([740ed5b](https://github.com/nifty-bytes/repo-runner-controller/commit/740ed5b8cdfcea9f34db16db86c193bae36b5d7a))
+* send counters and histograms with delta temporality ([85dca50](https://github.com/nifty-bytes/repo-runner-controller/commit/85dca503b58a4171c65a739ff7351015fe20b99d))
+
 ## [0.2.0](https://github.com/nifty-bytes/repo-runner-controller/compare/repo-runner-controller-v0.1.0...repo-runner-controller-v0.2.0) (2026-12-10)
 
 
