@@ -1,0 +1,11 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["local>nifty-bytes/main-cluster//renovate/default"],
+  "packageRules": [
+    {
+      "description": "Go and base-image bumps ship in the binary: commit them as fix: so release-please cuts a release, which Renovate then offers in main-cluster.",
+      "matchManagers": ["gomod", "dockerfile"],
+      "semanticCommitType": "fix"
+    }
+  ]
+}
