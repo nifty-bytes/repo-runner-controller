@@ -14,9 +14,11 @@ logLevel: info
 
 # GitHub account whose repositories are scanned.
 owner: nifty-bytes
-# A repository gets a runner while this file exists at its root on the default
-# branch. Archived repositories and forks are skipped.
-file: blueprint.yaml
+# A repository gets a runner while one of these comma-separated files exists on
+# its default branch: blueprint.yaml for apps, .github/runner.yaml for repos
+# that only build and push images (no app of their own). Archived repositories
+# and forks are skipped.
+file: blueprint.yaml,.github/runner.yaml
 interval: 5m
 
 runners:

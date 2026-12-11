@@ -2,7 +2,9 @@
 
 Gives every repository of a GitHub account that has a `blueprint.yaml` at its
 root its own self-hosted GitHub Actions runner, and removes the runner when the
-file goes away.
+file goes away. Repositories that only build images and are not apps (an engine
+such as bifrost, pushed to Zot and used by other apps) opt in with
+`.github/runner.yaml` instead.
 
 Why: on a personal GitHub account, self-hosted runners can only be registered
 per repository. Each app repository needs an in-cluster runner for its deploy
@@ -14,8 +16,9 @@ this every new repository needs a hand-written `RunnerDeployment`.
 Every `interval` (5m) the controller:
 
 1. Lists the owner's repositories (one paginated call).
-2. Skips archived repositories and forks, and checks the rest for `file`
-   (`blueprint.yaml`) on the default branch. A check is cached until the
+2. Skips archived repositories and forks, and checks the rest for one of the
+   comma-separated paths in `file` (`blueprint.yaml,.github/runner.yaml`) on the
+   default branch. A check is cached until the
    repository's `pushed_at` changes, so a pass costs one listing call plus one
    call per repository pushed since the last pass.
 3. Applies a `RunnerDeployment` (actions-runner-controller, summerwind API) named
@@ -48,7 +51,7 @@ All settings are environment variables; the chart's `values.yaml` maps to them.
 | Variable | Default | |
 | --- | --- | --- |
 | `OWNER` | – (required) | GitHub account to scan |
-| `FILE` | `blueprint.yaml` | Opt-in file at the repository root |
+| `FILE` | `blueprint.yaml,.github/runner.yaml` | Opt-in files (comma-separated); any one gives a runner |
 | `INTERVAL` | `5m` | Time between passes (at least `1m`) |
 | `RUNNER_NAMESPACE` | `actions-runner` | Where RunnerDeployments are created |
 | `REPLICAS`, `RUNNER_TEMPLATE` | `1`, – | Runners per repository and `spec.template.spec` (JSON) |
