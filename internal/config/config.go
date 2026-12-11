@@ -43,7 +43,7 @@ func Load() (*Config, error) {
 		ListenAddr:        env("LISTEN_ADDR", ":8080"),
 		LogLevel:          env("LOG_LEVEL", "info"),
 		Owner:             env("OWNER", ""),
-		File:              strings.Trim(env("FILE", "blueprint.yaml"), "/"),
+		File:              env("FILE", "blueprint.yaml,.github/runner.yaml"),
 		Namespace:         env("RUNNER_NAMESPACE", "actions-runner"),
 		GitHubAPIURL:      env("GITHUB_API_URL", "https://api.github.com"),
 		GitHubToken:       strings.TrimSpace(os.Getenv("GITHUB_TOKEN")),

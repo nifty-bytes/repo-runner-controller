@@ -16,7 +16,7 @@ import (
 type fakeLister struct {
 	repos   []Repo
 	err     error
-	files   map[string]bool // full name -> has blueprint.yaml
+	files   map[string]bool // full name -> has blueprint.yaml, or "full name/path" -> has path
 	failing map[string]bool // full name -> HasFile errors
 	calls   []string
 }
@@ -28,7 +28,10 @@ func (f *fakeLister) HasFile(_ context.Context, fullName, path string) (bool, er
 	if f.failing[fullName] {
 		return false, errors.New("rate limited")
 	}
-	return f.files[fullName], nil
+	if has, ok := f.files[fullName+"/"+path]; ok {
+		return has, nil
+	}
+	return f.files[fullName] && path == "blueprint.yaml", nil
 }
 
 type fakeKube struct {
@@ -228,5 +231,35 @@ func TestGitHubListRepos(t *testing.T) {
 	paths = nil
 	if _, err := g.ListRepos(context.Background(), "nifty-bytes"); err == nil || !strings.HasPrefix(paths[0], "/users/nifty-bytes/repos?type=owner") {
 		t.Fatalf("err = %v, paths %v", err, paths)
+	}
+}
+
+func TestReconcileOptInFiles(t *testing.T) {
+	k := &fakeKube{objects: map[string]map[string]any{}}
+	gh := &fakeLister{
+		repos: []Repo{repo("authy"), repo("bifrost"), repo("notes")},
+		files: map[string]bool{
+			"nifty-bytes/authy":                       true,
+			"nifty-bytes/bifrost/.github/runner.yaml": true,
+		},
+	}
+	r := newReconciler(gh, k)
+	r.File = " blueprint.yaml , /.github/runner.yaml/,"
+
+	res, err := r.Reconcile(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"nifty-bytes/authy", "nifty-bytes/bifrost"}; !slices.Equal(res.Repositories, want) {
+		t.Fatalf("repositories = %v, want %v", res.Repositories, want)
+	}
+	// authy stops at blueprint.yaml; the others check both files.
+	want := []string{
+		"nifty-bytes/authy/blueprint.yaml",
+		"nifty-bytes/bifrost/blueprint.yaml", "nifty-bytes/bifrost/.github/runner.yaml",
+		"nifty-bytes/notes/blueprint.yaml", "nifty-bytes/notes/.github/runner.yaml",
+	}
+	if !slices.Equal(gh.calls, want) {
+		t.Fatalf("calls = %v, want %v", gh.calls, want)
 	}
 }

@@ -63,6 +63,9 @@ type Reconciler struct {
 	Kube   Kube
 	Owner  string
 	// File is the opt-in file at the repository root, e.g. blueprint.yaml.
+	// Several comma-separated paths opt in when any one exists, e.g.
+	// "blueprint.yaml,.github/runner.yaml" for repositories that only build
+	// images (an engine like bifrost) and have no blueprint of their own.
 	File      string
 	Namespace string
 	// Template is the RunnerDeployment's spec.template.spec; repository is set
@@ -119,7 +122,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) (res Result, err error) {
 		seen[repo.FullName] = true
 		c, ok := r.checked[repo.FullName]
 		if !ok || c.pushedAt != repo.PushedAt || repo.PushedAt == "" {
-			has, err := r.GitHub.HasFile(ctx, repo.FullName, r.File)
+			has, err := r.hasAnyFile(ctx, repo.FullName)
 			if err != nil {
 				errs = append(errs, err)
 				checkFailed = true
@@ -242,4 +245,27 @@ func (r *Reconciler) Loop(ctx context.Context, interval time.Duration, ok func()
 		case <-t.C:
 		}
 	}
+}
+
+// optInFiles lists the comma-separated paths in File.
+func (r *Reconciler) optInFiles() []string {
+	var files []string
+	for _, f := range strings.Split(r.File, ",") {
+		if f = strings.Trim(strings.TrimSpace(f), "/"); f != "" {
+			files = append(files, f)
+		}
+	}
+	return files
+}
+
+// hasAnyFile reports whether the repository has one of the opt-in files.
+// It stops at the first hit; an error on any path fails the check.
+func (r *Reconciler) hasAnyFile(ctx context.Context, fullName string) (bool, error) {
+	for _, f := range r.optInFiles() {
+		has, err := r.GitHub.HasFile(ctx, fullName, f)
+		if err != nil || has {
+			return has, err
+		}
+	}
+	return false, nil
 }
