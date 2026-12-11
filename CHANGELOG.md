@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/nifty-bytes/repo-runner-controller/compare/repo-runner-controller-v0.2.1...repo-runner-controller-v0.3.0) (2026-12-11)
+
+
+### Features
+
+* let image-only repos opt in with .github/runner.yaml ([4033c30](https://github.com/nifty-bytes/repo-runner-controller/commit/4033c308f4586bdd68c65815c52b62398e380369))
+* let image-only repos opt in with .github/runner.yaml ([40fa524](https://github.com/nifty-bytes/repo-runner-controller/commit/40fa52490338776a690f8427a14066e31edd7f10))
+
 ## [0.2.1](https://github.com/nifty-bytes/repo-runner-controller/compare/repo-runner-controller-v0.2.0...repo-runner-controller-v0.2.1) (2026-12-10)
 
 
