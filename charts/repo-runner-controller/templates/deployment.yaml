@@ -46,6 +46,10 @@ spec:
               value: {{ .Values.runners.replicas | quote }}
             - name: RUNNER_TEMPLATE
               value: {{ .Values.runners.template | toJson | quote }}
+            {{- with .Values.runners.profiles }}
+            - name: RUNNER_PROFILES
+              value: {{ . | toJson | quote }}
+            {{- end }}
             {{- with .Values.githubToken.fromSecret }}
             {{- if .name }}
             - name: GITHUB_TOKEN_SECRET

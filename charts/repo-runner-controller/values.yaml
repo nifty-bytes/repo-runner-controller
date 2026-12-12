@@ -38,6 +38,19 @@ runners:
         memory: 128Mi
       limits:
         memory: 512Mi
+  # Named overrides of template a repository picks with `profile: <name>` in
+  # .github/runner.yaml. Keys replace the template's; labels are added, plus the
+  # profile name. Unknown names fall back to the template. Example, for repos
+  # that build and test in-cluster (Docker for image builds and testcontainers):
+  #   build:
+  #     dockerEnabled: true
+  #     resources:
+  #       requests: {cpu: "2", memory: 2Gi}
+  #       limits: {memory: 8Gi}
+  #     dockerdContainerResources:
+  #       requests: {cpu: 500m, memory: 512Mi}
+  #       limits: {memory: 4Gi}
+  profiles: {}
 
 # GitHub token for listing repositories and checking for the file (GET requests
 # only). Without one only public repositories are seen, within GitHub's 60

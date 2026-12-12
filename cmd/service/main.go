@@ -89,6 +89,7 @@ func run() error {
 		File:      cfg.File,
 		Namespace: cfg.Namespace,
 		Template:  cfg.Template,
+		Profiles:  cfg.Profiles,
 		Replicas:  cfg.Replicas,
 		Log:       log,
 	}
