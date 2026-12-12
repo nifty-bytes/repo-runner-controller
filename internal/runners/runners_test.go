@@ -16,8 +16,8 @@ import (
 type fakeLister struct {
 	repos   []Repo
 	err     error
-	files   map[string]bool // full name -> has blueprint.yaml, or "full name/path" -> has path
-	failing map[string]bool // full name -> HasFile errors
+	files   map[string]bool   // full name -> has blueprint.yaml, or "full name/path" -> has path
+	failing map[string]bool   // full name -> HasFile errors
 	content map[string]string // "full name/path" -> content for ReadFile
 	calls   []string
 }
@@ -273,11 +273,11 @@ func TestReconcileOptInFiles(t *testing.T) {
 
 func TestParseProfile(t *testing.T) {
 	for in, want := range map[string]string{
-		"# comment only\n":                      "",
-		"# opt in\nprofile: build\n":            "build",
+		"# comment only\n":                     "",
+		"# opt in\nprofile: build\n":           "build",
 		"profile: \"build\"  # big runner\r\n": "build",
-		"  profile: indented\n":                  "",
-		"profiles: x\n":                          "",
+		"  profile: indented\n":                "",
+		"profiles: x\n":                        "",
 	} {
 		if got := ParseProfile([]byte(in)); got != want {
 			t.Errorf("ParseProfile(%q) = %q, want %q", in, got, want)
