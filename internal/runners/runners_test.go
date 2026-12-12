@@ -18,7 +18,14 @@ type fakeLister struct {
 	err     error
 	files   map[string]bool // full name -> has blueprint.yaml, or "full name/path" -> has path
 	failing map[string]bool // full name -> HasFile errors
+	content map[string]string // "full name/path" -> content for ReadFile
 	calls   []string
+}
+
+func (f *fakeLister) ReadFile(_ context.Context, fullName, path string) ([]byte, bool, error) {
+	f.calls = append(f.calls, "read:"+fullName+"/"+path)
+	c, ok := f.content[fullName+"/"+path]
+	return []byte(c), ok, nil
 }
 
 func (f *fakeLister) ListRepos(context.Context, string) ([]Repo, error) { return f.repos, f.err }
@@ -261,5 +268,88 @@ func TestReconcileOptInFiles(t *testing.T) {
 	}
 	if !slices.Equal(gh.calls, want) {
 		t.Fatalf("calls = %v, want %v", gh.calls, want)
+	}
+}
+
+func TestParseProfile(t *testing.T) {
+	for in, want := range map[string]string{
+		"# comment only\n":                      "",
+		"# opt in\nprofile: build\n":            "build",
+		"profile: \"build\"  # big runner\r\n": "build",
+		"  profile: indented\n":                  "",
+		"profiles: x\n":                          "",
+	} {
+		if got := ParseProfile([]byte(in)); got != want {
+			t.Errorf("ParseProfile(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestProfiles(t *testing.T) {
+	k := &fakeKube{objects: map[string]map[string]any{}}
+	gh := &fakeLister{
+		repos: []Repo{repo("bifrost"), repo("authy"), repo("odd")},
+		files: map[string]bool{
+			"nifty-bytes/bifrost/.github/runner.yaml": true, "nifty-bytes/authy": true,
+			"nifty-bytes/odd/.github/runner.yaml": true,
+		},
+		content: map[string]string{
+			"nifty-bytes/bifrost/.github/runner.yaml": "# build Rust here\nprofile: build\n",
+			"nifty-bytes/odd/.github/runner.yaml":     "profile: huge\n",
+		},
+	}
+	r := newReconciler(gh, k)
+	r.File = "blueprint.yaml,.github/runner.yaml"
+	r.Profiles = map[string]map[string]any{
+		"build": {"dockerEnabled": true, "labels": []any{"large"}, "resources": map[string]any{"limits": map[string]any{"memory": "8Gi"}}},
+	}
+	if _, err := r.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	spec := func(name string) string {
+		obj := k.objects["/apis/"+apiVersion+"/namespaces/actions-runner/"+resource+"/"+name]
+		b, _ := json.Marshal(obj["spec"].(map[string]any)["template"])
+		return string(b)
+	}
+	b := spec("bifrost-runner")
+	for _, s := range []string{`"dockerEnabled":true`, `"labels":["github-runner","large","build"]`, `"memory":"8Gi"`} {
+		if !strings.Contains(b, s) {
+			t.Errorf("bifrost runner misses %s: %s", s, b)
+		}
+	}
+	for _, name := range []string{"authy-runner", "odd-runner"} {
+		if s := spec(name); !strings.Contains(s, `"labels":["github-runner"]`) || strings.Contains(s, "dockerEnabled\":true") {
+			t.Errorf("%s should use the default template: %s", name, s)
+		}
+	}
+	if r.Template["labels"].([]any)[0] != "github-runner" || len(r.Template["labels"].([]any)) != 1 {
+		t.Errorf("template labels were mutated: %v", r.Template["labels"])
+	}
+}
+
+func TestGitHubReadFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Header.Get("Accept") != "application/vnd.github.raw+json":
+			http.Error(w, "want raw", http.StatusBadRequest)
+		case r.URL.Path == "/repos/nifty-bytes/bifrost/contents/.github/runner.yaml":
+			_, _ = io.WriteString(w, "profile: build\n")
+		case r.URL.Path == "/repos/nifty-bytes/boom/contents/.github/runner.yaml":
+			http.Error(w, "nope", http.StatusForbidden)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	g := &GitHub{BaseURL: srv.URL, HTTP: srv.Client(), TokenSource: func(context.Context) (string, error) { return "", nil }}
+	data, ok, err := g.ReadFile(context.Background(), "nifty-bytes/bifrost", RunnerFile)
+	if err != nil || !ok || string(data) != "profile: build\n" {
+		t.Fatalf("ReadFile = %q, %v, %v", data, ok, err)
+	}
+	if _, ok, err := g.ReadFile(context.Background(), "nifty-bytes/none", RunnerFile); ok || err != nil {
+		t.Fatalf("missing file: ok=%v err=%v", ok, err)
+	}
+	if _, _, err := g.ReadFile(context.Background(), "nifty-bytes/boom", RunnerFile); err == nil {
+		t.Fatal("want an error on HTTP 403")
 	}
 }

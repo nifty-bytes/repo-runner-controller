@@ -117,6 +117,28 @@ func (g *GitHub) HasFile(ctx context.Context, fullName, path string) (bool, erro
 	return false, fmt.Errorf("github: %s/%s: HTTP %d", fullName, path, resp.StatusCode)
 }
 
+// ReadFile returns path's content on the default branch; ok is false when it
+// does not exist. At most 64 KiB is read.
+func (g *GitHub) ReadFile(ctx context.Context, fullName, path string) (data []byte, ok bool, err error) {
+	owner, name, _ := strings.Cut(fullName, "/")
+	u := fmt.Sprintf("%s/repos/%s/%s/contents/%s", g.base(), url.PathEscape(owner), url.PathEscape(name), path)
+	resp, err := g.doAccept(ctx, u, "application/vnd.github.raw+json")
+	if err != nil {
+		return nil, false, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		data, err = io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return data, err == nil, err
+	case http.StatusNotFound:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+		return nil, false, nil
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	return nil, false, fmt.Errorf("github: %s/%s: HTTP %d", fullName, path, resp.StatusCode)
+}
+
 func (g *GitHub) base() string {
 	if b := strings.TrimSuffix(g.BaseURL, "/"); b != "" {
 		return b
@@ -125,11 +147,15 @@ func (g *GitHub) base() string {
 }
 
 func (g *GitHub) do(ctx context.Context, u string) (*http.Response, error) {
+	return g.doAccept(ctx, u, "application/vnd.github+json")
+}
+
+func (g *GitHub) doAccept(ctx context.Context, u, accept string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	tok, err := g.token(ctx)
 	if err != nil {

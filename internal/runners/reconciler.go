@@ -44,11 +44,15 @@ const (
 	repoAnnotation = "repo-runner-controller/repository"
 )
 
-// Lister lists an owner's repositories and checks for a file in one.
+// Lister lists an owner's repositories and checks for or reads a file in one.
 type Lister interface {
 	ListRepos(ctx context.Context, owner string) ([]Repo, error)
 	HasFile(ctx context.Context, fullName, path string) (bool, error)
+	ReadFile(ctx context.Context, fullName, path string) ([]byte, bool, error)
 }
+
+// RunnerFile is where a repository picks a runner profile (`profile: <name>`).
+const RunnerFile = ".github/runner.yaml"
 
 // Kube is the part of the Kubernetes client the reconciler uses.
 type Kube interface {
@@ -71,6 +75,12 @@ type Reconciler struct {
 	// Template is the RunnerDeployment's spec.template.spec; repository is set
 	// per repository and overrides any value here.
 	Template map[string]any
+	// Profiles are named overrides of Template that a repository picks with
+	// `profile: <name>` in .github/runner.yaml, e.g. a bigger runner with
+	// Docker for one that builds a Rust image. Keys replace Template's, except
+	// labels, which are added (with the profile name). Only the cluster admin
+	// defines them, so a repository can't ask for more than is offered.
+	Profiles map[string]map[string]any
 	// Replicas per repository; 0 means 1.
 	Replicas int
 	Log      *slog.Logger
@@ -81,6 +91,7 @@ type Reconciler struct {
 type check struct {
 	pushedAt string
 	has      bool
+	profile  string
 }
 
 // Result says what one reconcile did.
@@ -114,6 +125,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) (res Result, err error) {
 	var errs []error
 	checkFailed := false
 	want := map[string]Repo{} // RunnerDeployment name -> repo
+	profiles := map[string]string{}
 	seen := map[string]bool{}
 	for _, repo := range repos {
 		if repo.Archived || repo.Disabled || repo.Fork {
@@ -123,21 +135,25 @@ func (r *Reconciler) Reconcile(ctx context.Context) (res Result, err error) {
 		c, ok := r.checked[repo.FullName]
 		if !ok || c.pushedAt != repo.PushedAt || repo.PushedAt == "" {
 			has, err := r.hasAnyFile(ctx, repo.FullName)
+			profile := ""
+			if err == nil && has && len(r.Profiles) > 0 {
+				profile, err = r.profile(ctx, repo.FullName)
+			}
 			if err != nil {
 				errs = append(errs, err)
 				checkFailed = true
 				if !ok {
 					continue
 				}
-				has = c.has // keep the last answer
+				// keep the last answer
 			} else {
-				c = check{pushedAt: repo.PushedAt, has: has}
+				c = check{pushedAt: repo.PushedAt, has: has, profile: profile}
 				r.checked[repo.FullName] = c
 			}
-			c.has = has
 		}
 		if c.has {
 			want[Name(repo.Name)] = repo
+			profiles[Name(repo.Name)] = c.profile
 		}
 	}
 	for name := range r.checked {
@@ -149,7 +165,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) (res Result, err error) {
 	collection := fmt.Sprintf("/apis/%s/namespaces/%s/%s", apiVersion, r.Namespace, resource)
 	for _, name := range slices.Sorted(maps.Keys(want)) {
 		repo := want[name]
-		if err := r.Kube.Apply(ctx, collection+"/"+name, r.object(name, repo.FullName)); err != nil {
+		if err := r.Kube.Apply(ctx, collection+"/"+name, r.object(name, repo.FullName, profiles[name])); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", repo.FullName, err))
 			continue
 		}
@@ -178,10 +194,23 @@ func (r *Reconciler) Reconcile(ctx context.Context) (res Result, err error) {
 	return res, errors.Join(errs...)
 }
 
-func (r *Reconciler) object(name, fullName string) map[string]any {
+func (r *Reconciler) object(name, fullName, profile string) map[string]any {
 	spec := maps.Clone(r.Template)
 	if spec == nil {
 		spec = map[string]any{}
+	}
+	if p, ok := r.Profiles[profile]; ok {
+		for k, v := range p {
+			if k != "labels" {
+				spec[k] = v
+			}
+		}
+		labels := toStrings(spec["labels"])
+		labels = append(labels, toStrings(p["labels"])...)
+		if !slices.Contains(labels, profile) {
+			labels = append(labels, profile)
+		}
+		spec["labels"] = labels
 	}
 	spec["repository"] = fullName
 	replicas := r.Replicas
@@ -268,4 +297,52 @@ func (r *Reconciler) hasAnyFile(ctx context.Context, fullName string) (bool, err
 		}
 	}
 	return false, nil
+}
+
+// profile reads the repository's RunnerFile and returns the profile it asks
+// for, or "" for the default. An unknown profile is logged and ignored.
+func (r *Reconciler) profile(ctx context.Context, fullName string) (string, error) {
+	data, ok, err := r.GitHub.ReadFile(ctx, fullName, RunnerFile)
+	if err != nil || !ok {
+		return "", err
+	}
+	name := ParseProfile(data)
+	if name == "" {
+		return "", nil
+	}
+	if _, known := r.Profiles[name]; !known {
+		r.Log.WarnContext(ctx, "unknown runner profile, using the default", "repository", fullName, "profile", name,
+			"profiles", slices.Sorted(maps.Keys(r.Profiles)))
+		return "", nil
+	}
+	return name, nil
+}
+
+var profileLine = regexp.MustCompile(`^profile:[ \t]*["']?([A-Za-z0-9_-]+)["']?[ \t]*(#.*)?$`)
+
+// ParseProfile finds a top-level `profile: <name>` in a RunnerFile. The file
+// is otherwise free-form (comments), so this avoids a YAML dependency.
+func ParseProfile(data []byte) string {
+	for _, line := range strings.Split(string(data), "\n") {
+		if m := profileLine.FindStringSubmatch(strings.TrimRight(line, "\r")); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+func toStrings(v any) []string {
+	switch l := v.(type) {
+	case []string:
+		return slices.Clone(l)
+	case []any:
+		out := make([]string, 0, len(l))
+		for _, x := range l {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
 }

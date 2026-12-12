@@ -31,6 +31,22 @@ Every `interval` (5m) the controller:
 
 Workflows select the runners with `runs-on: [self-hosted, github-runner]`.
 
+### Runner profiles
+
+The default runner is small and has no Docker. A repository that builds and
+tests in the cluster can ask for a bigger one the admin offers in
+`runners.profiles`, by naming it in `.github/runner.yaml`:
+
+```yaml
+# .github/runner.yaml
+profile: build
+```
+
+The profile's keys replace the template's (`dockerEnabled`, `resources`, ...),
+its labels are added, and so is the profile name, so a workflow can also ask for
+`runs-on: [self-hosted, github-runner, build]`. An unknown name logs a warning
+and uses the default template.
+
 The controller never registers runners: actions-runner-controller (ARC) does,
 with its own token.
 
@@ -55,6 +71,7 @@ All settings are environment variables; the chart's `values.yaml` maps to them.
 | `INTERVAL` | `5m` | Time between passes (at least `1m`) |
 | `RUNNER_NAMESPACE` | `actions-runner` | Where RunnerDeployments are created |
 | `REPLICAS`, `RUNNER_TEMPLATE` | `1`, – | Runners per repository and `spec.template.spec` (JSON) |
+| `RUNNER_PROFILES` | – | Named overrides of the template (JSON, chart `runners.profiles`), picked with `profile: <name>` in `.github/runner.yaml` |
 | `GITHUB_TOKEN`, `GITHUB_TOKEN_SECRET` | – | Token, or `namespace/name/key` of a Secret holding it |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API |
 | `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT` | `false`, – | Telemetry |

@@ -25,6 +25,8 @@ type Config struct {
 	Replicas  int
 	// Template is the RunnerDeployment spec.template.spec.
 	Template map[string]any
+	// Profiles are named overrides of Template (RUNNER_PROFILES, JSON).
+	Profiles map[string]map[string]any
 
 	GitHubAPIURL string
 	// GitHubToken is optional; without it only public repositories are seen.
@@ -63,6 +65,11 @@ func Load() (*Config, error) {
 	if raw := os.Getenv("RUNNER_TEMPLATE"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &c.Template); err != nil {
 			return nil, fmt.Errorf("RUNNER_TEMPLATE: %w", err)
+		}
+	}
+	if raw := os.Getenv("RUNNER_PROFILES"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &c.Profiles); err != nil {
+			return nil, fmt.Errorf("RUNNER_PROFILES: %w", err)
 		}
 	}
 	if c.Owner == "" {
