@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/nifty-bytes/repo-runner-controller/compare/repo-runner-controller-v0.3.0...repo-runner-controller-v0.4.0) (2026-12-12)
+
+
+### Features
+
+* runner profiles picked in .github/runner.yaml ([f46a3e3](https://github.com/nifty-bytes/repo-runner-controller/commit/f46a3e33f2ba700c40900ec795c9a7fda70cc058))
+
 ## [0.3.0](https://github.com/nifty-bytes/repo-runner-controller/compare/repo-runner-controller-v0.2.1...repo-runner-controller-v0.3.0) (2026-12-11)
 
 
